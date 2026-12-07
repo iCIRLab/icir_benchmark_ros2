@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>icir_benchmark</name>
+  <version>0.0.1</version>
+  <description>iCIR ROS 2 연구용 benchmark: trial 실행과 평가만 맡는다 (평가 대상 시스템은 각자의 패키지에 있음)</description>
+  <maintainer email="TODO@example.com">gogochang</maintainer>
+  <license>MIT</license>
+
+  <depend>rclpy</depend>
+  <depend>geometry_msgs</depend>
+  <depend>icir_cleanroom_msgs</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <!-- 평가 대상: 클린룸 가스 탐색 (icir_cleanroom_ros2) -->
+  <exec_depend>icir_cleanroom</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
