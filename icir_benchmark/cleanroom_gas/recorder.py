@@ -2,7 +2,7 @@
 
 남기는 파일 (output 폴더)
   measurements.csv: 측정 한 번에 한 줄 (gas_measurement)
-  result.json: 실제 가스소스 위치 (gas_source) + 탐색 결과 (search_result)
+  result.json: 실제 가스소스 위치 (gas_source) + 도착 위치 (gas_source_targets) + 탐색 결과 (search_result)
 이 노드가 끝나면 trial launch 전체가 끝난다.
 """
 import csv
@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import rclpy
-from geometry_msgs.msg import PointStamped
+from geometry_msgs.msg import PointStamped, PoseArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
@@ -37,6 +37,7 @@ class TrialRecorder(Node):
         self.started = time.monotonic() # 이 노드가 실제로 켜진 시간
 
         self.source = None          # 실제 가스소스 (x, y)
+        self.targets = None         # 도착 위치 [(x, y), ...]: 갈 수 있는 칸 중 가스소스에서 가장 가까운 칸
         self.count = 0              # 지금까지 받은 측정 개수
         self.done = False           # 탐색 결과를 받아 기록했으면 True
         self.file = (self.output / 'measurements.csv').open('w', newline='')
@@ -45,6 +46,7 @@ class TrialRecorder(Node):
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)  # 늦게 구독해도 마지막 메시지를 받음
         self.create_subscription(PointStamped, 'gas_source', self.on_source, latched)        # /ns1/gas_source
+        self.create_subscription(PoseArray, 'gas_source_targets', self.on_targets, latched)  # /ns1/gas_source_targets
         self.create_subscription(GasMeasurement, 'gas_measurement', self.on_measurement, 100)  # /ns1/gas_measurement
         self.create_subscription(SearchResult, 'search_result', self.on_result, latched)     # /ns1/search_result
         self.get_logger().info(f'recording to {self.output}')
@@ -52,6 +54,10 @@ class TrialRecorder(Node):
     def on_source(self, msg):
         self.source = (msg.point.x, msg.point.y)
         self.get_logger().info(f'gas source: ({msg.point.x:.2f}, {msg.point.y:.2f})')
+
+    def on_targets(self, msg):
+        self.targets = [(pose.position.x, pose.position.y) for pose in msg.poses]
+        self.get_logger().info(f'targets: {len(self.targets)}')
 
     def on_measurement(self, msg):
         self.writer.writerow(dict(
@@ -64,6 +70,7 @@ class TrialRecorder(Node):
     def on_result(self, msg):
         result = dict(
             source=None if self.source is None else dict(x=self.source[0], y=self.source[1]),
+            targets=None if self.targets is None else [dict(x=x, y=y) for x, y in self.targets],
             method=msg.method,
             found=msg.found,
             estimate=dict(x=msg.estimate.x, y=msg.estimate.y) if msg.found else None,
