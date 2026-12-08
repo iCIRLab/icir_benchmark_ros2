@@ -8,6 +8,7 @@
 import csv
 import json
 import math
+import time
 from pathlib import Path
 
 import rclpy
@@ -32,6 +33,8 @@ class TrialRecorder(Node):
         super().__init__('trial_recorder')
         self.output = Path(self.declare_parameter('output', '').value).expanduser()
         self.output.mkdir(parents=True, exist_ok=True)
+        self.startup_timeout = self.declare_parameter('startup_timeout', 300.0).value # 첫 측정 기다리는 시간 [s]
+        self.started = time.monotonic() # 이 노드가 실제로 켜진 시간
 
         self.source = None          # 실제 가스소스 (x, y)
         self.count = 0              # 지금까지 받은 측정 개수
@@ -76,16 +79,28 @@ class TrialRecorder(Node):
         self.get_logger().info(f'search result recorded: {result["stop_reason"]}')
         self.done = True
 
+    def startup_failed(self):
+        """켜진 뒤 startup_timeout 동안 측정이 하나도 없으면 True"""
+        if self.count > 0 or time.monotonic() - self.started < self.startup_timeout:
+            return False
+        self.get_logger().error(f'no measurement in {self.startup_timeout:.0f} s after start: give up this trial')
+        return True
+
 
 def main():
     rclpy.init()
     node = TrialRecorder()
+    failed = False
     try:
         while rclpy.ok() and not node.done:
             rclpy.spin_once(node, timeout_sec=0.5)
+            if node.startup_failed():
+                failed = True
+                break
     except KeyboardInterrupt:
         pass
     finally:
         node.file.close()
         node.destroy_node()
         rclpy.try_shutdown()
+    return 1 if failed else 0
